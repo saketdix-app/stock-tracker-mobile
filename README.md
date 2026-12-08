@@ -5,13 +5,19 @@ your own SmartAPI keys and runs the same rules as the Mac app on the phone durin
 
 Signals only. The app never places orders and is not a recommendation to buy or sell.
 
+The Mac dashboard this is based on: [stock-tracker](https://github.com/saketdix-app/stock-tracker).
+
 ## Install
 
-Build the APK (Android Studio's JDK is used; no other setup needed):
+Every push to `main` is built and tested by GitHub Actions and published under
+[Releases](https://github.com/saketdix-app/stock-tracker-mobile/releases/latest). On the phone, open that page,
+download `StockMarket-*.apk`, open it and allow "install unknown apps" for your browser.
+
+To build it yourself (Android Studio's JDK is used; no other setup needed):
 ```bash
-cd android && JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew assembleDebug
+JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ./gradlew assembleDebug
 ```
-The APK is `android/app/build/outputs/apk/debug/app-debug.apk`. Get it onto the phone in one of two ways:
+The APK is `app/build/outputs/apk/debug/app-debug.apk`. Get it onto the phone in one of two ways:
 - **USB:** turn on Developer options and USB debugging on the phone, plug it in, then
   `~/Library/Android/sdk/platform-tools/adb install -r app/build/outputs/apk/debug/app-debug.apk`
 - **File:** copy the APK to the phone (Google Drive, email to yourself, or USB file transfer), open it, and allow
@@ -43,7 +49,7 @@ start outside market hours runs for 30 minutes).
 | 15m candles, daily history | Angel One history API, loaded once at start (about 8 minutes for all F&O stocks at Angel's rate limit) |
 | Previous-day futures OI | NSE F&O bhavcopy (Angel's OI history as fallback) |
 | F&O ban list | NSE |
-| Score, Ready / Watch / Avoid, stop, target, 2R | Same rules and weights as Trade Picks on the Mac (`live/picks.py`) |
+| Score, Ready / Watch / Avoid, stop, target, 2R | Same rules and weights as Trade Picks on the Mac (`live/picks.py` in stock-tracker) |
 | Buy / sell zone and exits | Same exit rules: stop with breakeven at 1R and +1R at 2R, target, 15m MACD back through 0, 15:15 time exit |
 | Notifications | New buy / sell zone stock, and every exit. Shorts can be switched off |
 
@@ -68,3 +74,11 @@ Differences from the Mac app:
 
 Unit tests (`./gradlew testDebugUnitTest`) check TOTP against RFC 6238 and MACD / RSI / the "crossed 0 today" rule
 against the Python code's output.
+
+## Signing for updates
+
+Android installs a new version over an old one only if both are signed with the same key. Until the repository has a
+signing key, each GitHub build uses a temporary key, so uninstall the old app before installing a new build (your
+keys are deleted with it). To sign every build with one key, create a keystore once on your Mac and add it as
+repository secrets **ANDROID_KEYSTORE_B64** (the keystore, base64), **ANDROID_KEYSTORE_PASSWORD** and
+**ANDROID_KEY_ALIAS** under Settings → Secrets and variables → Actions. Keep the keystore file safe and out of git.
