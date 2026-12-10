@@ -88,10 +88,22 @@ Differences from the Mac app:
 Unit tests (`./gradlew testDebugUnitTest`) check TOTP against RFC 6238 and MACD / RSI / the "crossed 0 today" rule
 against the Python code's output.
 
-## Signing for updates
+## Updating the app
 
-Android installs a new version over an old one only if both are signed with the same key. Until the repository has a
-signing key, each GitHub build uses a temporary key, so uninstall the old app before installing a new build (your
-keys are deleted with it). To sign every build with one key, create a keystore once on your Mac and add it as
-repository secrets **ANDROID_KEYSTORE_B64** (the keystore, base64), **ANDROID_KEYSTORE_PASSWORD** and
-**ANDROID_KEY_ALIAS** under Settings → Secrets and variables → Actions. Keep the keystore file safe and out of git.
+**In the app:** Settings → App updates → **Check for updates**, then **Download and install**. The app also checks
+GitHub every 6 hours when it opens and shows "Update available" over the tabs. It downloads the APK from this
+repository's latest release and opens Android's installer; your keys and settings stay. The first time, Android asks
+you to allow "Install unknown apps" for Stock Market.
+
+**One-time setup: a permanent signing key.** Android installs an update over the app only if both are signed with the
+same key. Without a key in the repository's secrets, each GitHub build is signed with a new temporary key, so every
+update needs an uninstall first. Run this once on your Mac:
+
+```bash
+bash scripts/setup-signing.sh
+```
+
+It makes a key in `~/.stockmarket-signing` (outside the repo), saves it as the repository secrets
+**ANDROID_KEYSTORE_B64**, **ANDROID_KEYSTORE_PASSWORD** and **ANDROID_KEY_ALIAS**, and starts a build. Then uninstall
+the app one last time and install that build. From then on, every update installs over the app. Back up
+`~/.stockmarket-signing`: if the key is lost, the next update needs one more uninstall.

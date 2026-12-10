@@ -105,4 +105,12 @@ class LogicTest {
         assertEquals(2, h.size)
         assertEquals(mon + 3600, h[1].t); assertEquals(8.5, h[1].c, 0.0); assertEquals(40L, h[1].v)
     }
+
+    @Test fun versionCompare() {
+        assertEquals(true, Updater.newer("1.0.12", "1.0.9"))
+        assertEquals(true, Updater.newer("v1.0.4", "1.0.3"))
+        assertEquals(true, Updater.newer("1.0.3", "1.0"))
+        assertEquals(false, Updater.newer("1.0.3", "1.0.3"))
+        assertEquals(false, Updater.newer("1.0.2", "1.0.10"))
+    }
 }

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings as SysSettings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.concurrent.thread
+import kotlinx.coroutines.launch
 
 private val MUTED = Palette.Muted
 private val RED = Palette.Sell
@@ -119,6 +121,8 @@ fun SettingsScreen(snap: Snapshot, onBack: () -> Unit, onTheme: (String) -> Unit
             }
         }
         HorizontalDivider()
+        UpdateSection()
+        HorizontalDivider()
         StatusSection(snap)
         Text("Changes apply on the next refresh. Signals only, not a recommendation to buy or sell.", fontSize = 11.sp, color = MUTED)
     }
@@ -179,3 +183,53 @@ fun StatusSection(s: Snapshot) {
 }
 
 // ---------------------------------------------------------------- settings
+
+/** App updates: check GitHub for a newer release, download it and open Android's installer. */
+@Composable
+fun UpdateSection() {
+    val ctx = LocalContext.current
+    val u by Updater.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    val io = { f: () -> Unit -> scope.launch(kotlinx.coroutines.Dispatchers.IO) { f() }; Unit }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("App updates", fontWeight = FontWeight.Bold)
+        Text("Installed: version ${Updater.installed(ctx)}", fontSize = 13.sp)
+        when (u.step) {
+            "checking" -> Text("Checking GitHub…", fontSize = 13.sp)
+            "latest" -> Text("✓ You have the latest version (${u.release?.version}).", fontSize = 13.sp)
+            "available" -> Text("Version ${u.release?.version} is available (${u.release?.published}, " +
+                "%.1f MB).".format((u.release?.size ?: 0) / 1e6), fontSize = 13.sp, color = Palette.Buy)
+            "downloading" -> LinearProgressIndicator(progress = { u.progress }, modifier = Modifier.fillMaxWidth())
+            "ready" -> Text("Downloaded ${u.release?.version}. Tap Install; Android asks you to confirm. " +
+                "Your keys and settings stay.", fontSize = 13.sp)
+            "keyMismatch" -> Text("This update is signed with a different key from the app on this phone, so Android " +
+                "won't install it over it. One time only: uninstall Stock Market, then install the downloaded file " +
+                "from the release page (you'll enter your keys again). After the permanent signing key is set up, " +
+                "updates install over the app.", fontSize = 13.sp, color = Palette.Sell)
+            "error" -> Text(u.message, fontSize = 13.sp, color = Palette.Sell)
+        }
+        if (u.message.isNotEmpty() && u.step != "error") Text(u.message, fontSize = 13.sp, color = Palette.Watch)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (u.step) {
+                "available" -> Button(onClick = { io { Updater.download(ctx) } }) { Text("Download and install") }
+                "ready" -> Button(onClick = { Updater.install(ctx) }) { Text("Install") }
+                "keyMismatch" -> OutlinedButton(onClick = { Updater.openPage(ctx) }) { Text("Open release page") }
+                "downloading", "checking" -> {}
+                else -> OutlinedButton(onClick = { io { Updater.check(ctx) } }) { Text("Check for updates") }
+            }
+        }
+    }
+}
+
+/** A thin bar over the tabs when a newer version is out. */
+@Composable
+fun UpdateBanner(openSettings: () -> Unit) {
+    val u by Updater.state.collectAsState()
+    if (u.step != "available" && u.step != "ready") return
+    Row(Modifier.fillMaxWidth().background(Palette.BuyBg).clickable(onClick = openSettings).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("Update available: version ${u.release?.version}", fontSize = 13.sp, color = Palette.Buy,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text("Update ›", fontSize = 13.sp, color = Palette.Buy, fontWeight = FontWeight.Bold)
+    }
+}

@@ -67,6 +67,9 @@ fun App(onTheme: (String) -> Unit) {
     // Screens opened over the tabs, newest last; Back closes the newest
     val stack = remember { mutableStateListOf<Route>() }
     LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Updater.checkIfDue(ctx) }
+    }
+    LaunchedEffect(Unit) {
         Watch.init(ctx)
         if (!Settings(ctx).demo && SecureStore(ctx).creds.missing.isNotEmpty()) stack.add(Route.Settings)
     }
@@ -114,6 +117,7 @@ private fun Tabs(snap: Snapshot, open: (Route) -> Unit) {
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
             DemoBanner(snap.demo)
+            UpdateBanner { open(Route.Settings) }
             when (tab) {
                 Tab.HOME -> HomeScreen(open)
                 Tab.FNO -> FnoScreen(open)
