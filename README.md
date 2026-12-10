@@ -45,7 +45,9 @@ start outside market hours runs for 30 minutes).
 
 - **Home:** NIFTY 50, BANK NIFTY, FIN NIFTY and India VIX; market mood (F&O stocks up vs down); today's top F&O signals; biggest movers; buy / sell zone counts.
 - **F&O:** Buy, Sell, Active (in zone) and Closed (exited today) lists, filtered by sector, minimum score or Ready only. Each card has entry, stop, target, 2R, R:R, lot, risk per lot, OI build-up, futures vs spot and HOLD / EXIT with P&L. Tap a card for the 15m chart with entry / stop / target lines, MACD, RSI, the reasons, the score breakdown and the exit rules.
-- **Stocks, Search, Momentum:** coming in the next updates.
+- **Stocks:** intraday and swing signals across NIFTY 500 and your watchlist. Intraday: 20-day breakout / breakdown on 1.5x volume, new 52-week high / low, a 2% gap held vs VWAP, or a 15m MACD / RSI 60-40 cross (F&O stocks), with momentum of at least ±25; stop half the 20-day average range, target 2R. Swing: daily MACD or RSI 60 / 40 cross today, or a breakout on volume, on the right side of the 50 DMA; stop 1.5x the average range, target 2R.
+- **Search:** any NSE stock by symbol or name. The stock page has price, day and 52-week ranges, VWAP, volume vs the 20-day average, a 15m / 1h / 1D / 1W chart with SMA 20 / 50 / 200, MACD and RSI, levels (previous day high / low, 20-day high / low, moving averages), futures and OI for F&O stocks, and any signal. Tap ☆ to add it to the watchlist (saved on the phone); watchlist stocks are tracked every minute and alert you when they get a signal.
+- **Momentum:** NIFTY 50, NIFTY 500 or a sector: value, breadth, weekly rotation quadrant vs NIFTY 50, top gainers / losers, and every member ranked by the momentum score (same formula as the Mac app's Stock Momentum page) as a list or heatmap, with F&O signals marked.
 - **Settings** (gear icon): keys, demo data, alerts, thresholds, light / dark theme, phone setup and errors.
 
 Pull down on Home or F&O to refresh prices now. Turn on **Demo data** in Settings to try every screen with made-up prices and no keys.
@@ -60,6 +62,8 @@ Pull down on Home or F&O to refresh prices now. Turn on **Demo data** in Setting
 | F&O ban list | NSE |
 | Score, Ready / Watch / Avoid, stop, target, 2R | Same rules and weights as Trade Picks on the Mac (`live/picks.py` in stock-tracker) |
 | Buy / sell zone and exits | Same exit rules: stop with breakeven at 1R and +1R at 2R, target, 15m MACD back through 0, 15:15 time exit |
+| NIFTY 500, NIFTY 50 and sector members | NSE index lists, once a day |
+| NIFTY 500 prices | Angel One quotes, once a minute; daily history loads after the F&O candles (a few more minutes) and is cached for the day |
 | Notifications | New buy / sell zone stock, and every exit. Shorts can be switched off |
 
 Differences from the Mac app:

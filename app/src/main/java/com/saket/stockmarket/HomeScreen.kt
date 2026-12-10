@@ -59,8 +59,16 @@ fun HomeScreen(open: (Route) -> Unit, vm: HomeVM = viewModel()) {
                 }
             }
             item {
-                Label("Stock signals across NIFTY 500 arrive with the Stocks tab in the next update.",
-                    Modifier.padding(bottom = 4.dp))
+                SectionTitle("Today's top stock signals", trailing = {
+                    TextButton(onClick = { Nav.tab.value = Tab.STOCKS }) { Text("See all") }
+                })
+            }
+            item {
+                if (ui.topStocks.isEmpty()) Empty(if (s.status == "stopped") "Start the app to see stock signals."
+                                                  else "No NIFTY 500 stock signals yet${if (s.cashStatus.startsWith("loading")) " (" + s.cashStatus + ")" else ""}.")
+                else LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(ui.topStocks, key = { it.key }) { x -> TopStockCard(x) { open(Route.Stock(x.symbol)) } }
+                }
             }
             item { SectionTitle("Buy and sell zones") }
             item { ZoneSummary(s) }
@@ -142,6 +150,27 @@ private fun TopSignalCard(p: Pick, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Label("${p.buildup}${p.oiChg?.let { " %+.1f%% OI".format(it) } ?: ""}", )
+    }
+}
+
+@Composable
+private fun TopStockCard(x: StockSignal, onClick: () -> Unit) {
+    AppCard(Modifier.width(250.dp), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(x.symbol, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { SideTag(x.side); Tag(x.horizon, Palette.Brand) }
+            }
+            MomentumBadge(x.score)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row {
+            KV("Entry", x.ltp.px(), modifier = Modifier.weight(1f))
+            KV("Stop", x.stop.px(), Palette.Sell, Modifier.weight(1f))
+            KV("Target", x.target.px(), Palette.Buy, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Label(x.kinds.joinToString(" · "))
     }
 }
 

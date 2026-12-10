@@ -2,6 +2,7 @@ package com.saket.stockmarket
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,7 +73,9 @@ fun DetailScreen(symbol: String, snap: Snapshot, onBack: () -> Unit) {
                 Label("Entry, stop and target lines; MACD (12, 26, 9) and RSI (14) below")
                 Spacer(Modifier.height(8.dp))
                 if (bars.size < 30) Label("Candles are still loading.")
-                else PriceChart(bars, p.side, zone?.entry ?: p.ltp, zone?.trail ?: p.stop, zone?.target ?: p.target)
+                else PriceChart(bars, listOfNotNull(Level("Entry", zone?.entry ?: p.ltp, Palette.Brand),
+                    (zone?.trail ?: p.stop)?.let { Level("Stop", it, Palette.Sell) },
+                    (zone?.target ?: p.target)?.let { Level("Target", it, Palette.Buy) }), sideColor(p.side))
             }
 
             AppCard {
@@ -114,23 +117,31 @@ fun DetailScreen(symbol: String, snap: Snapshot, onBack: () -> Unit) {
     }
 }
 
-/** Candles (last 60 bars) with level lines, then MACD and RSI panes. Drawn on a Canvas so it works offline. */
+/** A level line on the chart: label, price, colour. */
+data class Level(val label: String, val price: Double, val color: Color)
+
+private val SMA_COLORS = mapOf(20 to Color(0xFF2563EB), 50 to Color(0xFFD97706), 200 to Color(0xFF7C3AED))
+
+/** Candles (last `visible` bars) with level lines and optional SMAs, then MACD and RSI panes. Drawn on a Canvas (offline). */
 @Composable
-fun PriceChart(all: List<Bar>, side: String, entry: Double?, stop: Double?, target: Double?) {
+fun PriceChart(all: List<Bar>, levels: List<Level>, rsiColor: Color, smas: List<Int> = emptyList(), visible: Int = 60) {
     val closes = all.map { it.c }.toDoubleArray()
     val m = Ind.macd(closes)
     val rsi = Ind.rsiSeries(closes)
-    val n = minOf(60, all.size)
+    val n = minOf(visible, all.size)
     val from = all.size - n
     val bars = all.subList(from, all.size)
+    val sma = smas.filter { all.size >= it }.associateWith { p ->
+        DoubleArray(all.size) { i -> if (i < p - 1) Double.NaN else (i - p + 1..i).sumOf { closes[it] } / p }
+    }
     val grid = MaterialTheme.colorScheme.outlineVariant
     val text = MaterialTheme.colorScheme.onSurfaceVariant
-    val levels = listOfNotNull(entry?.let { it to Palette.Brand }, stop?.let { it to Palette.Sell }, target?.let { it to Palette.Buy })
-    val lo = (bars.minOf { it.l }).let { l -> levels.minOfOrNull { it.first }?.let { minOf(l, it) } ?: l }
-    val hi = (bars.maxOf { it.h }).let { h -> levels.maxOfOrNull { it.first }?.let { maxOf(h, it) } ?: h }
+    val inView = sma.values.flatMap { a -> (from until all.size).map { a[it] } }.filter { !it.isNaN() }
+    val lo = (listOf(bars.minOf { it.l }) + levels.map { it.price } + inView).min()
+    val hi = (listOf(bars.maxOf { it.h }) + levels.map { it.price } + inView).max()
 
     Canvas(Modifier.fillMaxWidth().height(220.dp)) {
-        val pad = (hi - lo) * 0.04
+        val pad = (hi - lo) * 0.04 + 1e-9
         val y = { v: Double -> (size.height * (1 - (v - lo + pad) / (hi - lo + 2 * pad))).toFloat() }
         val cw = size.width / n
         for (g in 1..3) drawLine(grid, Offset(0f, size.height * g / 4), Offset(size.width, size.height * g / 4), 1f)
@@ -141,16 +152,18 @@ fun PriceChart(all: List<Bar>, side: String, entry: Double?, stop: Double?, targ
             val top = y(maxOf(b.o, b.c)); val bot = y(minOf(b.o, b.c))
             drawRect(c, Offset(x - cw * 0.35f, top), Size(cw * 0.7f, maxOf(1.5f, bot - top)))
         }
-        for ((v, c) in levels) drawLine(c, Offset(0f, y(v)), Offset(size.width, y(v)), 2f,
+        for ((p, a) in sma) series(from, all.size, a, cw, y, SMA_COLORS[p] ?: Palette.Brand)
+        for (l in levels) drawLine(l.color, Offset(0f, y(l.price)), Offset(size.width, y(l.price)), 2f,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-        listOfNotNull(entry?.let { "Entry ${it.px()}" to Palette.Brand }, stop?.let { "Stop ${it.px()}" to Palette.Sell },
-            target?.let { "Target ${it.px()}" to Palette.Buy }).forEach { (t, c) ->
+    val legend = levels.map { "${it.label} ${it.price.px()}" to it.color } + sma.keys.map { "SMA $it" to (SMA_COLORS[it] ?: Palette.Brand) }
+    if (legend.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.padding(vertical = 4.dp).horizontalScroll(rememberScrollState())) {
+        legend.forEach { (t, c) ->
             Row(verticalAlignment = Alignment.CenterVertically) { Dot(c); Spacer(Modifier.width(4.dp)); Text(t, fontSize = 11.sp, color = text) }
         }
     }
-    Label("MACD")
+    Label("MACD (12, 26, 9)")
     Canvas(Modifier.fillMaxWidth().height(80.dp)) {
         val hist = (from until all.size).map { m.hist[it] }
         val lines = (from until all.size).flatMap { listOf(m.macd[it], m.signal[it]) }
@@ -167,13 +180,13 @@ fun PriceChart(all: List<Bar>, side: String, entry: Double?, stop: Double?, targ
         series(from, all.size, m.macd, cw, y, Palette.Brand)
         series(from, all.size, m.signal, cw, y, Palette.Watch)
     }
-    Label("RSI 14 · lines at 40 and 60")
+    Label("RSI 14 · lines at 40 and 60" + (rsi.lastOrNull()?.takeIf { !it.isNaN() }?.let { " · now %.0f".format(it) } ?: ""))
     Canvas(Modifier.fillMaxWidth().height(70.dp)) {
         val y = { v: Double -> (size.height * (1 - v / 100)).toFloat() }
         val cw = size.width / n
         for (lvl in listOf(40.0, 60.0)) drawLine(grid, Offset(0f, y(lvl)), Offset(size.width, y(lvl)), 1f,
             pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
-        series(from, all.size, rsi, cw, y, sideColor(side))
+        series(from, all.size, rsi, cw, y, rsiColor)
     }
 }
 

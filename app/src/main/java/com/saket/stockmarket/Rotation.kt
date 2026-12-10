@@ -7,7 +7,8 @@ import kotlin.math.sqrt
 
 /** A sector index: NSE name, Angel One index token, NSE constituent file id. */
 data class Sector(val name: String, val token: String, val file: String) {
-    val label get() = name.removePrefix("NIFTY ").replace("FINANCIAL SERVICES", "FIN SERVICES").replace("INFRASTRUCTURE", "INFRA")
+    val label get() = if (name.removePrefix("NIFTY ").all { it.isDigit() }) name   // NIFTY 50, NIFTY 500 keep their names
+        else name.removePrefix("NIFTY ").replace("FINANCIAL SERVICES", "FIN SERVICES").replace("INFRASTRUCTURE", "INFRA")
 }
 
 /**

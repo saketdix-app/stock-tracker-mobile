@@ -36,6 +36,19 @@ object Demo {
         Spec("BHARTIARTL", 2104.0, 475, "NIFTY INFRASTRUCTURE", 0),
     )
 
+    // Cash-only (non-F&O) stocks for the Stocks, Search and Momentum tabs
+    val CASH = listOf(
+        Spec("COCHINSHIP", 1712.0, 0, "NIFTY CPSE", 1), Spec("IRFC", 128.0, 0, "NIFTY FINANCIAL SERVICES", 0),
+        Spec("NHPC", 82.0, 0, "NIFTY ENERGY", 0), Spec("SJVN", 97.0, 0, "NIFTY ENERGY", -1),
+        Spec("BEML", 4120.0, 0, "NIFTY CPSE", 1), Spec("KPITTECH", 1290.0, 0, "NIFTY IT", 1),
+        Spec("ZENSARTECH", 742.0, 0, "NIFTY IT", 0), Spec("JKCEMENT", 5640.0, 0, "NIFTY INFRASTRUCTURE", 0),
+        Spec("RADICO", 2860.0, 0, "NIFTY FMCG", 1), Spec("SOBHA", 1488.0, 0, "NIFTY REALTY", -1),
+        Spec("BRIGADE", 1052.0, 0, "NIFTY REALTY", 0), Spec("GLAND", 1734.0, 0, "NIFTY PHARMA", -1),
+        Spec("NATCOPHARM", 905.0, 0, "NIFTY PHARMA", 0), Spec("JBMA", 682.0, 0, "NIFTY AUTO", 1),
+        Spec("RATNAMANI", 2915.0, 0, "NIFTY METAL", 0), Spec("JSL", 712.0, 0, "NIFTY METAL", 1),
+        Spec("UJJIVANSFB", 46.0, 0, "NIFTY BANK", 0), Spec("SAREGAMA", 512.0, 0, "NIFTY MEDIA", -1),
+    )
+
     // Sector drift per day vs NIFTY, so the rotation quadrants differ
     private val SECTOR_DRIFT = mapOf("NIFTY IT" to 0.0009, "NIFTY METAL" to 0.0006, "NIFTY BANK" to -0.0002,
         "NIFTY PSU BANK" to 0.0003, "NIFTY FINANCIAL SERVICES" to 0.0, "NIFTY PHARMA" to -0.0004,
@@ -69,7 +82,8 @@ object Demo {
     fun fill(s: Stock, spec: Spec, rnd: Random, now: Long) {
         val p = spec.price
         val d = spec.role
-        s.feat = Feat(daily(rnd, p, if (d == 0) rnd.nextDouble(-0.0008, 0.0008) else d * 0.0012, vol = 0.012))
+        val dd = daily(rnd, p, if (d == 0) rnd.nextDouble(-0.0008, 0.0008) else d * 0.0012, vol = 0.012)
+        s.daily = dd; s.feat = Feat(dd)
         s.prevClose = p
         // 15m bars: continuous every 15 min, the last completed one just before now
         val n = 175

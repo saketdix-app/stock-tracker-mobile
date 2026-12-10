@@ -66,4 +66,43 @@ class LogicTest {
         val c = DoubleArray(80) { 100 + 10 * kotlin.math.sin(it / 6.0) + it * 0.05 }
         assertEquals(Ind.rsi(c)!!, Ind.rsiSeries(c).last(), 1e-9)
     }
+
+    @Test fun momentumMatchesPython() {
+        // live/cash.py _features + rows on the same data (RVOL at half a session):
+        // score 87.0, Strong bullish, rvol 1.575492341356674, rsi 93.41506722614685, ret20 12.054930241166485
+        val n = 300
+        val c = DoubleArray(n) { 500 + 40 * kotlin.math.sin(it / 9.0) + it * 0.4 }
+        val bars = (0 until n).map { i ->
+            Bar(i * 86400L, if (i == 0) c[0] else c[i - 1], c[i] * 1.012, c[i] * 0.988, c[i], 1_000_000L + (i % 7) * 50_000L)
+        }
+        val f = Feat(bars)
+        val last = c.last()
+        val q = Quote(last * 1.021, last, last * 1.003, last * 1.025, last * 0.999, last * 1.012, 900_000, 0.0, 0.0)
+        val r = Momentum.row("X", "", q, f, 0.4, 0.5)
+        assertEquals(87.0, r.score!!, 1e-9)
+        assertEquals("Strong bullish", r.view)
+        assertEquals(1.575492341356674, r.rvol!!, 1e-9)
+        assertEquals(93.41506722614685, r.rsi!!, 1e-9)
+        assertEquals(12.054930241166485, r.ret20!!, 1e-9)
+        assertEquals(listOf("20D breakout", "52W high", "uptrend", "overbought"), r.tags)
+        // Intraday long: breakout on volume and a new 52W high, momentum >= 25
+        val sig = Momentum.signals(r, f, bars, null, false)
+        val intra = sig.first { it.horizon == "Intraday" }
+        assertEquals("LONG", intra.side)
+        assertEquals(listOf("20D breakout", "52W high"), intra.kinds)
+        assertEquals(intra.ltp + 2 * (intra.ltp - intra.stop), intra.target, 1e-9)
+    }
+
+    @Test fun weeklyAndHourlyCandles() {
+        val mon = java.time.ZonedDateTime.of(2026, 12, 7, 9, 15, 0, 0, IST).toEpochSecond()
+        val days = (0 until 7).map { d -> Bar(mon + d * 86400L, 10.0 + d, 12.0 + d, 9.0 + d, 11.0 + d, 100) }
+            .filter { java.time.Instant.ofEpochSecond(it.t).atZone(IST).dayOfWeek.value <= 5 }
+        val w = Momentum.weekly(days)
+        assertEquals(1, w.size)
+        assertEquals(10.0, w[0].o, 0.0); assertEquals(15.0, w[0].c, 0.0); assertEquals(16.0, w[0].h, 0.0); assertEquals(500L, w[0].v)
+        val m15 = (0 until 8).map { Bar(mon + it * 900L, 1.0 + it, 2.0 + it, 0.5 + it, 1.5 + it, 10) }
+        val h = Momentum.hourly(m15)
+        assertEquals(2, h.size)
+        assertEquals(mon + 3600, h[1].t); assertEquals(8.5, h[1].c, 0.0); assertEquals(40L, h[1].v)
+    }
 }

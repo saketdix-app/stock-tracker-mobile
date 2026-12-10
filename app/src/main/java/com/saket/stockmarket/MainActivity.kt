@@ -51,6 +51,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 sealed class Route {
     data object Settings : Route()
     data class Detail(val symbol: String) : Route()
+    data class Stock(val symbol: String) : Route()
 }
 
 /** The tab bar's selection, shared so Home can jump to F&O Signals with a sub-tab picked. */
@@ -63,18 +64,23 @@ object Nav {
 fun App(onTheme: (String) -> Unit) {
     val ctx = LocalContext.current
     val snap by Hub.state().collectAsStateWithLifecycle()
-    var route by remember { mutableStateOf<Route?>(null) }
+    // Screens opened over the tabs, newest last; Back closes the newest
+    val stack = remember { mutableStateListOf<Route>() }
     LaunchedEffect(Unit) {
-        if (!Settings(ctx).demo && SecureStore(ctx).creds.missing.isNotEmpty()) route = Route.Settings
+        Watch.init(ctx)
+        if (!Settings(ctx).demo && SecureStore(ctx).creds.missing.isNotEmpty()) stack.add(Route.Settings)
     }
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) { if (Build.VERSION.SDK_INT >= 33) notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
-    BackHandler(enabled = route != null) { route = null }
+    BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+    val back = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+    val open = { r: Route -> stack.add(r); Unit }
 
-    when (val r = route) {
-        is Route.Settings -> SettingsScreen(snap, onBack = { route = null }, onTheme = onTheme)
-        is Route.Detail -> DetailScreen(r.symbol, snap, onBack = { route = null })
-        null -> Tabs(snap) { route = it }
+    when (val r = stack.lastOrNull()) {
+        is Route.Settings -> SettingsScreen(snap, onBack = { back() }, onTheme = onTheme)
+        is Route.Detail -> DetailScreen(r.symbol, snap, onBack = { back() })
+        is Route.Stock -> StockPage(r.symbol, snap, open, onBack = { back() })
+        null -> Tabs(snap, open)
     }
 }
 
@@ -111,15 +117,9 @@ private fun Tabs(snap: Snapshot, open: (Route) -> Unit) {
             when (tab) {
                 Tab.HOME -> HomeScreen(open)
                 Tab.FNO -> FnoScreen(open)
-                Tab.STOCKS -> ComingNext("Stock signals",
-                    "Intraday and swing signals across NIFTY 500: 20-day breakouts and breakdowns with volume, " +
-                        "52-week highs and lows, and RSI / MACD crosses on daily and 15m candles.")
-                Tab.SEARCH -> ComingNext("Search any share",
-                    "Look up any NSE stock: price, ranges, VWAP, volume, candle chart (15m to weekly) with SMA 20/50/200, " +
-                        "RSI and MACD, levels, futures and OI, its signal, and a watchlist with alerts.")
-                Tab.MOMENTUM -> ComingNext("Momentum by index",
-                    "Pick an index to see its breadth, sector rotation quadrant and every member ranked by momentum, " +
-                        "as a list or heatmap.")
+                Tab.STOCKS -> StocksScreen(open)
+                Tab.SEARCH -> SearchScreen(open)
+                Tab.MOMENTUM -> MomentumScreen(open)
             }
         }
     }
@@ -129,19 +129,6 @@ private fun headerLine(s: Snapshot, running: Boolean): String = when {
     !running -> "Not running · auto-start ${Schedule.nextText()} IST"
     s.status != "live" -> s.status
     else -> "● Live · updated ${s.lastPoll}"
-}
-
-@Composable
-fun ComingNext(title: String, body: String) {
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        AppCard {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(body, fontSize = 14.sp)
-            Spacer(Modifier.height(10.dp))
-            Tag("Coming in the next update", Palette.Brand)
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

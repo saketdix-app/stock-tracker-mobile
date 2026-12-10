@@ -140,6 +140,14 @@ object Notify {
 
     fun event(ctx: Context, e: Event) {
         val st = Settings(ctx)
+        if (e is Event.Signal) {
+            val x = e.s
+            if (!(e.watch && st.notifyWatch) && !st.notifyStocks) return
+            if (x.side == "SHORT" && !st.shorts && !e.watch) return
+            val title = "${if (e.watch) "★ " else ""}${if (x.side == "LONG") "▲" else "▼"} ${x.symbol}: ${x.kinds.joinToString()} (${x.horizon.lowercase()})"
+            val body = "@ %.2f · stop %.2f · target %.2f · momentum %+.0f".format(x.ltp, x.stop, x.target, x.score)
+            return post(ctx, st, title, body, "${x.key}|stock".hashCode())
+        }
         val (title, body, id) = when (e) {
             is Event.Ready -> {
                 if (!st.notifyReady || (e.t.side == "SHORT" && !st.shorts)) return
@@ -154,8 +162,13 @@ object Notify {
                     "${if (e.t.side == "LONG") "Long" else "Short"} from %.2f · P&L %+.2f%%".format(e.t.entry, e.t.pnl),
                     "${e.t.symbol}|${e.t.side}|exit".hashCode())
             }
+            is Event.Signal -> return
         }
         if (!st.notifyFno) return
+        post(ctx, st, title, body, id)
+    }
+
+    private fun post(ctx: Context, st: Settings, title: String, body: String, id: Int) {
         val n = NotificationCompat.Builder(ctx, CH_ALERT).setSmallIcon(R.drawable.ic_stat)
             .setContentTitle(if (st.demo) "[Demo] $title" else title)
             .setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText("$body\nSignal only, not a recommendation."))

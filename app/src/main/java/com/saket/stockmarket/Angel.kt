@@ -129,6 +129,7 @@ class Angel(private val creds: Creds) {
         throw ApiError(err)
     }
 
+    @Synchronized
     private fun pace(quote: Boolean) {
         val gap = if (quote) 1050L else histGap
         val last = if (quote) lastQuote else lastHist

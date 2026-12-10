@@ -30,7 +30,7 @@ class Stock(val u: Underlying) {
     val oi = HashMap<String, Long?>(); val prevOi = HashMap<String, Long?>(); val futPx = HashMap<String, Double>()
     val oiHist = ArrayDeque<Pair<Long, Long>>()
     var bars = ArrayList<Bar>(); var barsReady = false
-    var feat: Feat? = null
+    var feat: Feat? = null; var daily: List<Bar>? = null
     var hi52q = 0.0; var lo52q = 0.0
     private var macdKey: Any? = null; private var macdVal: MacdState = MacdState()
 
@@ -117,6 +117,7 @@ class Feat(d: List<Bar>) {
     val c20 = d[max(0, d.size - 20)].c
     val ph = d.last().h; val pl = d.last().l
     val rng20 = d.takeLast(20).map { (it.h - it.l) / it.c }.average() * 100
+    val avgvol20 = d.takeLast(20).map { it.v.toDouble() }.average()
     val base19: List<Double>? = if (d.size >= 19) d.takeLast(19).map { it.c } else null
 
     init {
@@ -174,11 +175,14 @@ data class Snapshot(
     val indices: Map<String, Pair<Double, Double>> = emptyMap(),   // name -> (value, change %)
     val adv: Int = 0, val dec: Int = 0, val quads: Map<String, String> = emptyMap(), val demo: Boolean = false,
     val updatedAt: Long = 0,
+    val momRows: Map<String, MomRow> = emptyMap(), val stockSignals: List<StockSignal> = emptyList(),
+    val members: Map<String, List<String>> = emptyMap(), val cashStatus: String = "",
 )
 
 sealed class Event {
     data class Ready(val t: Track) : Event()
     data class Exit(val t: Track) : Event()
+    data class Signal(val s: StockSignal, val watch: Boolean) : Event()
 }
 
 const val SESSION_START = 9 * 3600 + 15 * 60
@@ -218,6 +222,7 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
     @Volatile private var wake = false
     private val rnd = kotlin.random.Random(System.currentTimeMillis())
     private val demoSpec = HashMap<String, Demo.Spec>()
+    val cash = Cash(dir, { if (demo) null else api }, ::err, demo, { settings.watchlist })
 
     /** Refresh prices now (pull to refresh). */
     fun refreshNow() { wake = true }
@@ -271,23 +276,49 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
         runCatching { ban = Nse.banList() }.onFailure { err("Ban list: ${it.message}") }
         status = "live"
         Thread({ pollLoop() }, "poll").start()
+        Thread({ cashLoop() }, "cash").start()
         loadCandles()
         loadRotation()
+        cash.loadHistory { running }
         if (prevOiSource.isEmpty()) prevOiFallback()
     }
 
     // ------------------------------------------------------------------ sectors + rotation
     private fun loadSectors() {
-        val f = File(dir, "members_${todayIst()}.json")
-        val cache = runCatching { JSONObject(f.readText()) }.getOrDefault(JSONObject())
-        dir.listFiles { x -> x.name.startsWith("members_") && x.name != f.name }?.forEach { it.delete() }
-        for (sec in Rotation.SECTORS.reversed()) {  // later (more specific) assignments win
-            val list = cache.optJSONArray(sec.name)?.let { a -> (0 until a.length()).map { a.getString(it) } }
-                ?: runCatching { Nse.members(sec.file) }.onFailure { err("Sector list ${sec.label}: ${it.message}") }
-                    .getOrNull()?.also { cache.put(sec.name, JSONArray(it)) } ?: continue
-            list.forEach { sectorOf[it] = sec.name }
+        cash.loadMembers()
+        cash.equities = Universe.equities(dir)
+        cash.fno.addAll(stocks.keys)
+        for (sec in Rotation.SECTORS.reversed())  // later (more specific) assignments win
+            cash.members[sec.name]?.forEach { sectorOf[it] = sec.name }
+    }
+
+    /** Copies the F&O stocks' live quotes and history into the cash side, then recomputes momentum and stock signals. */
+    private fun cashCompute() {
+        synchronized(lock) {
+            for ((n, s) in stocks) {
+                if (s.ltp > 0) cash.quotes[n] = Quote(s.ltp, s.prevClose, s.open, s.high, s.low, s.vwap, s.volume, s.hi52q, s.lo52q)
+                if (!cash.daily.containsKey(n)) s.daily?.let { d -> cash.daily[n] = d; s.feat?.let { cash.feat[n] = it } }
+            }
         }
-        runCatching { f.writeText(cache.toString()) }
+        cash.compute(niftyChg, { sym -> synchronized(lock) { stocks[sym]?.takeIf { it.barsReady }?.bars?.toList() } }) { x, w ->
+            onEvent(Event.Signal(x, w))
+        }
+    }
+
+    private fun cashLoop() {
+        while (running) {
+            val t0 = System.currentTimeMillis()
+            runCatching { cash.poll() }.onFailure { err("Stock quotes: ${it.message}") }
+            while (running && System.currentTimeMillis() - t0 < 60_000) Thread.sleep(500)
+        }
+    }
+
+    /** Stock page data for Search: a fresh quote and candles for the chosen timeframe. Blocking; call off the main thread. */
+    fun stockPage(sym: String, tf: String): Pair<Quote?, List<Bar>> {
+        val q = cash.quote(sym)
+        cash.ensureDaily(sym)
+        val fnoBars = if (demo) synchronized(lock) { stocks[sym]?.bars?.toList() } else null
+        return q to cash.chart(sym, tf, fnoBars)
     }
 
     private fun loadRotation() {
@@ -328,6 +359,8 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
             Demo.fill(st, spec, rnd, now)
             sectorOf[spec.name] = spec.sector
         }
+        cash.fno.addAll(stocks.keys)
+        cash.demoInit(Demo.STOCKS)
         val niftyLast = 25_840.0
         rotDaily[NIFTY] = Demo.indexDaily(rnd, niftyLast, 0.0003)
         idx[NIFTY] = niftyLast * 1.006 to 0.6
@@ -338,12 +371,13 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
             idx[sec.token] = last * (1 + chg / 100) to chg
         }
         idx[VIX] = 13.2 to -2.1
+        idx[N500] = 23_910.0 to 0.42
         nifty = idx[NIFTY]!!.first; niftyChg = 0.6; vix = 13.2
         computeQuads()
         prevOiSource = "demo data"
         lastPoll = ZonedDateTime.now(IST).toLocalTime().withNano(0).toString(); polls = 1
         status = "live"
-        evaluate(); publish()
+        evaluate(); cashCompute(); publish()
         Thread({ pollLoop() }, "poll").start()
     }
 
@@ -352,6 +386,7 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
         synchronized(lock) { for ((name, st) in stocks) Demo.tick(st, demoSpec.getValue(name), rnd, now) }
         idx.replaceAll { _, (v, c) -> val m = rnd.nextDouble(-0.0006, 0.0007); v * (1 + m) to c + m * 100 }
         idx[NIFTY]?.let { nifty = it.first; niftyChg = it.second }
+        cash.demoTick()
         polls++; lastPoll = ZonedDateTime.now(IST).toLocalTime().withNano(0).toString()
     }
 
@@ -362,6 +397,7 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
             try {
                 poll()
                 evaluate()
+                runCatching { cashCompute() }.onFailure { err("Stock signals: ${it.message}") }
             } catch (e: Exception) {
                 err("Quotes: ${e.message}")
                 val m = (e.message ?: "").lowercase()
@@ -447,7 +483,7 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
                             if (done % 20 == 0) dailyFile.writeText(dailyCache.toString())
                         }
                         val d = parseBars(raw).filter { Ind.dayOf(it.t) < today }
-                        if (d.size >= 21) s.feat = Feat(d)
+                        if (d.size >= 21) { s.feat = Feat(d); s.daily = d }
                     }
                     if (!s.barsReady) {
                         val hist = parseBars(a.candles("NSE", s.u.eqToken, "FIFTEEN_MINUTE", 7))
@@ -718,18 +754,19 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
 
     private fun publish() {
         val zones = track.values.filter { it.status == "Ready" }.sortedWith(compareBy({ it.exit.isNotEmpty() }, { it.time }))
-        val names = mapOf(NIFTY to "NIFTY 50", VIX to "INDIA VIX") + Rotation.SECTORS.associate { it.token to it.label }
+        val names = mapOf(NIFTY to "NIFTY 50", VIX to "INDIA VIX", N500 to "NIFTY 500") + Rotation.SECTORS.associate { it.token to it.label }
         val chgs = stocks.values.filter { it.ltp > 0 && it.prevClose > 0 }.map { it.ltp / it.prevClose - 1 }
         _state.value = Snapshot(status, progress, progressText, lastPoll, polls, picks, zones,
             synchronized(errors) { errors.toList() }, prevOiSource, nifty, niftyChg, vix,
             picks.count { it.status == "Ready" }, stocks.values.count { it.barsReady }, stocks.size,
             idx.entries.mapNotNull { (k, v) -> names[k]?.let { it to v } }.toMap(), chgs.count { it > 0 }, chgs.count { it < 0 },
-            quads.mapKeys { (k, _) -> Rotation.SECTORS.first { it.name == k }.label }, demo, System.currentTimeMillis())
+            quads.mapKeys { (k, _) -> Rotation.SECTORS.first { it.name == k }.label }, demo, System.currentTimeMillis(),
+            cash.rows, cash.signals, HashMap(cash.members), cash.histStatus)
     }
 
     companion object {
-        const val NIFTY = "99926000"; const val VIX = "99926017"
-        val INDEX_TOKENS = listOf(NIFTY, VIX) + Rotation.SECTORS.map { it.token }
+        const val NIFTY = "99926000"; const val VIX = "99926017"; const val N500 = "99926004"
+        val INDEX_TOKENS = listOf(NIFTY, VIX, N500) + Rotation.SECTORS.map { it.token }
         val QUAD_SCORE = mapOf(1 to mapOf("Leading" to 1.0, "Improving" to 0.8, "Weakening" to 0.3, "Lagging" to 0.0),
             -1 to mapOf("Lagging" to 1.0, "Weakening" to 0.8, "Improving" to 0.3, "Leading" to 0.0))
         val WEIGHTS = mapOf("buildup" to 20, "macd" to 15, "rsi" to 10, "sma" to 10, "vwap" to 5, "rvol" to 10,

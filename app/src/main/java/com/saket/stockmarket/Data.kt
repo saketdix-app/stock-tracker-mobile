@@ -29,7 +29,7 @@ object Universe {
     fun load(dir: File, expiries: Int = 2): List<Underlying> {
         val cache = File(dir, "universe.json")
         val today = todayIst().toString()
-        if (cache.exists()) {
+        if (cache.exists() && File(dir, "equities.json").exists()) {
             runCatching {
                 val j = JSONObject(cache.readText())
                 if (j.getString("date") == today) return parse(j.getJSONArray("stocks"))
@@ -74,8 +74,15 @@ object Universe {
             }))
         }
         cache.writeText(JSONObject().put("date", today).put("stocks", arr).toString())
+        File(dir, "equities.json").writeText(JSONObject(eq.filterKeys { "NSETEST" !in it } as Map<*, *>).toString())
         return out
     }
+
+    /** Every NSE equity (symbol -> token) from the last scrip master download, for Search. */
+    fun equities(dir: File): Map<String, String> = runCatching {
+        val o = JSONObject(File(dir, "equities.json").readText())
+        o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
 
     private fun parse(a: JSONArray): List<Underlying> = (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
@@ -127,12 +134,12 @@ object Nse {
     }
 
     /** EQ-series symbols of an NSE index (constituent CSV: Company Name, Industry, Symbol, Series, ISIN Code). */
-    fun members(file: String): List<String> {
+    fun members(file: String): List<Pair<String, String>> {
         val text = get("https://nsearchives.nseindia.com/content/indices/ind_${file}list.csv")?.toString(Charsets.UTF_8)
             ?: throw java.io.IOException("no data")
         // Symbol, Series and ISIN are the last three columns; the company name may itself contain commas
         return text.lines().drop(1).map { it.split(",") }.filter { it.size >= 5 && it[it.size - 2].trim() == "EQ" }
-            .map { it[it.size - 3].trim() }
+            .map { it[it.size - 3].trim() to it.subList(0, it.size - 4).joinToString(",").trim().trim('"') }
     }
 
     fun banList(): Set<String> {

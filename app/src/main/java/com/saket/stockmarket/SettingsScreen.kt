@@ -87,6 +87,8 @@ fun SettingsScreen(snap: Snapshot, onBack: () -> Unit, onTheme: (String) -> Unit
         Text("Alerts", fontWeight = FontWeight.Bold)
         Toggle("Notify when a stock enters the buy / sell zone", st.notifyReady) { st.notifyReady = it }
         Toggle("F&O signal alerts", st.notifyFno) { st.notifyFno = it }
+        Toggle("Watchlist alerts (any signal on a ★ stock)", st.notifyWatch) { st.notifyWatch = it }
+        Toggle("Stock signal alerts for all NIFTY 500 (can be many)", st.notifyStocks) { st.notifyStocks = it }
         Toggle("Notify on exits", st.notifyExit) { st.notifyExit = it }
         Toggle("Show selling zone (shorts)", st.shorts) { st.shorts = it }
         Toggle("Start automatically at 09:10 on weekdays", st.autoStart) { st.autoStart = it; Schedule.next(ctx) }
@@ -151,6 +153,7 @@ fun StatusSection(s: Snapshot) {
         }
         Text("Last quote update: ${s.lastPoll.ifEmpty { "—" }} · updates: ${s.polls}")
         Text("Stocks with 15m candles: ${s.candles}/${s.total}")
+        Text("NIFTY 500 daily history: ${s.cashStatus.ifEmpty { "—" }}")
         Text("Previous-day OI: ${s.prevOiSource.ifEmpty { "—" }}")
         Text("NIFTY ${s.nifty?.let { "%.0f".format(it) } ?: "—"} · India VIX ${s.vix?.let { "%.1f".format(it) } ?: "—"}")
         Text("Auto-start: ${if (Settings(ctx).autoStart) "${Schedule.nextText()} IST on weekdays, stops 15:40" else "off"}")
