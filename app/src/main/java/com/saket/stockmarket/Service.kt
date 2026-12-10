@@ -155,7 +155,9 @@ object Notify {
                     "${e.t.symbol}|${e.t.side}|exit".hashCode())
             }
         }
-        val n = NotificationCompat.Builder(ctx, CH_ALERT).setSmallIcon(R.drawable.ic_stat).setContentTitle(title)
+        if (!st.notifyFno) return
+        val n = NotificationCompat.Builder(ctx, CH_ALERT).setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(if (st.demo) "[Demo] $title" else title)
             .setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText("$body\nSignal only, not a recommendation."))
             .setPriority(NotificationCompat.PRIORITY_HIGH).setAutoCancel(true).setContentIntent(open(ctx)).build()
         NotificationManagerCompat.from(ctx).notifyIfAllowed(id, n)

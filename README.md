@@ -41,6 +41,15 @@ start outside market hours runs for 30 minutes).
 - Backups are off for the app, so keys never go to Google Drive or a new phone.
 - Keys are sent only to Angel One's login API. Saved values are never shown again; **Delete saved keys** removes them.
 
+## Screens
+
+- **Home:** NIFTY 50, BANK NIFTY, FIN NIFTY and India VIX; market mood (F&O stocks up vs down); today's top F&O signals; biggest movers; buy / sell zone counts.
+- **F&O:** Buy, Sell, Active (in zone) and Closed (exited today) lists, filtered by sector, minimum score or Ready only. Each card has entry, stop, target, 2R, R:R, lot, risk per lot, OI build-up, futures vs spot and HOLD / EXIT with P&L. Tap a card for the 15m chart with entry / stop / target lines, MACD, RSI, the reasons, the score breakdown and the exit rules.
+- **Stocks, Search, Momentum:** coming in the next updates.
+- **Settings** (gear icon): keys, demo data, alerts, thresholds, light / dark theme, phone setup and errors.
+
+Pull down on Home or F&O to refresh prices now. Turn on **Demo data** in Settings to try every screen with made-up prices and no keys.
+
 ## What it does
 
 | | |
@@ -54,7 +63,7 @@ start outside market hours runs for 30 minutes).
 | Notifications | New buy / sell zone stock, and every exit. Shorts can be switched off |
 
 Differences from the Mac app:
-- Sector rotation isn't available on the phone, so that score part is neutral (5 of 10).
+- Sector rotation is weekly RS-Ratio / RS-Momentum vs NIFTY 50 (same maths as `live/rotation.py`), from Angel One index history; sectors come from NSE's index lists.
 - The NSE event calendar (results, board meetings) isn't checked.
 - Prices refresh every 15 seconds instead of tick by tick.
 

@@ -92,5 +92,8 @@ class Settings(ctx: Context) {
     var notifyExit get() = p.getBoolean("notify_exit", true); set(v) = p.edit().putBoolean("notify_exit", v).apply()
     var shorts get() = p.getBoolean("shorts", true); set(v) = p.edit().putBoolean("shorts", v).apply()
     var autoStart get() = p.getBoolean("auto_start", true); set(v) = p.edit().putBoolean("auto_start", v).apply()
+    var demo get() = p.getBoolean("demo", false); set(v) = p.edit().putBoolean("demo", v).apply()
+    var dark get() = p.getString("dark", "system")!!; set(v) = p.edit().putString("dark", v).apply()
+    var notifyFno get() = p.getBoolean("notify_fno", true); set(v) = p.edit().putBoolean("notify_fno", v).apply()
     var pollSecs get() = p.getInt("poll_secs", 15); set(v) = p.edit().putInt("poll_secs", v).apply()
 }

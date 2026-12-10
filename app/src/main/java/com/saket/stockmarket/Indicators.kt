@@ -42,6 +42,20 @@ object Ind {
         return 100 - 100 / (1 + up / (if (dn == 0.0) 1e-12 else dn))
     }
 
+    /** Wilder RSI at every bar (same smoothing as rsi()); NaN for the first n bars. */
+    fun rsiSeries(c: DoubleArray, n: Int = 14): DoubleArray {
+        val out = DoubleArray(c.size) { Double.NaN }
+        val a = 1.0 / n
+        var up = 0.0; var dn = 0.0
+        for (i in 1 until c.size) {
+            val d = c[i] - c[i - 1]
+            val u = max(d, 0.0); val w = max(-d, 0.0)
+            if (i == 1) { up = u; dn = w } else { up = a * u + (1 - a) * up; dn = a * w + (1 - a) * dn }
+            if (i >= n) out[i] = 100 - 100 / (1 + up / (if (dn == 0.0) 1e-12 else dn))
+        }
+        return out
+    }
+
     data class Cross(val side: String?, val index: Int?, val ago: Int?)
 
     /** Zero cross of col within the last `within` candles (col = MACD line, signal line or histogram). */

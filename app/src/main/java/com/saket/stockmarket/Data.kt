@@ -126,6 +126,15 @@ object Nse {
         return null to emptyMap()
     }
 
+    /** EQ-series symbols of an NSE index (constituent CSV: Company Name, Industry, Symbol, Series, ISIN Code). */
+    fun members(file: String): List<String> {
+        val text = get("https://nsearchives.nseindia.com/content/indices/ind_${file}list.csv")?.toString(Charsets.UTF_8)
+            ?: throw java.io.IOException("no data")
+        // Symbol, Series and ISIN are the last three columns; the company name may itself contain commas
+        return text.lines().drop(1).map { it.split(",") }.filter { it.size >= 5 && it[it.size - 2].trim() == "EQ" }
+            .map { it[it.size - 3].trim() }
+    }
+
     fun banList(): Set<String> {
         val text = get(BAN)?.toString(Charsets.UTF_8) ?: return emptySet()
         return text.lines().drop(1).mapNotNull { l -> l.split(",").getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() } }.toSet()

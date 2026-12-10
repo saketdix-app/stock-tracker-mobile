@@ -41,4 +41,29 @@ class LogicTest {
         assertEquals(true, sessionOpen(t))
         assertEquals(false, sessionOpen(java.time.ZonedDateTime.of(2026, 12, 12, 10, 0, 0, 0, IST).toEpochSecond())) // Saturday
     }
+
+    @Test fun rotationMatchesPython() {
+        // live/rotation.py rrg(sec, bench, 10) on the same series: rsr 101.56992023498658, rsm 102.41259041879921, Leading
+        val sec = DoubleArray(60) { 1000 + 50 * kotlin.math.sin(it / 5.0) + it * 1.5 }
+        val ben = DoubleArray(60) { 2000 + 30 * kotlin.math.cos(it / 7.0) + it * 2.0 }
+        val (r, m) = Rotation.rrg(sec, ben, 10)!!
+        assertEquals(101.56992023498658, r, 1e-9)
+        assertEquals(102.41259041879921, m, 1e-9)
+        assertEquals("Leading", Rotation.quadrant(r, m))
+        assertEquals("Improving", Rotation.quadrant(99.0, 101.0))
+        assertEquals("Weakening", Rotation.quadrant(101.0, 99.0))
+        assertEquals("Lagging", Rotation.quadrant(99.0, 99.0))
+    }
+
+    @Test fun weekEndsOnFriday() {
+        val wed = java.time.LocalDate.of(2026, 12, 9)
+        assertEquals(java.time.LocalDate.of(2026, 12, 11), Rotation.weekEnd(wed))
+        assertEquals(java.time.LocalDate.of(2026, 12, 11), Rotation.weekEnd(java.time.LocalDate.of(2026, 12, 11)))
+        assertEquals(java.time.LocalDate.of(2026, 12, 18), Rotation.weekEnd(java.time.LocalDate.of(2026, 12, 12)))
+    }
+
+    @Test fun rsiSeriesEndsAtRsi() {
+        val c = DoubleArray(80) { 100 + 10 * kotlin.math.sin(it / 6.0) + it * 0.05 }
+        assertEquals(Ind.rsi(c)!!, Ind.rsiSeries(c).last(), 1e-9)
+    }
 }
