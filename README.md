@@ -45,6 +45,12 @@ start outside market hours runs for 30 minutes).
 
 - **Home:** NIFTY 50, BANK NIFTY, FIN NIFTY and India VIX; market mood (F&O stocks up vs down); today's top F&O signals; biggest movers; buy / sell zone counts.
 - **F&O:** Buy, Sell, Active (in zone) and Closed (exited today) lists, filtered by sector, minimum score or Ready only. Each card has entry, stop, target, 2R, R:R, lot, risk per lot, OI build-up, futures vs spot and HOLD / EXIT with P&L. Tap a card for the 15m chart with entry / stop / target lines, MACD, RSI, the reasons, the score breakdown and the exit rules.
+- **Smart:** picks from the two rules that held up in backtests, instead of the threshold settings.
+  **Leaders** ranks all stocks by 12-month momentum skipping the last month (top 20 beat the average NIFTY 500
+  stock in 5 of 7 years from 2020; buy side only). **Intraday** is the opening-range list made at 09:30: the 20 F&O
+  stocks with the most unusual first-candle volume, in that candle's direction, stop at its other end, exit 15:15
+  (experimental, about +0.07% a trade after costs in a 44-day test). Every intraday pick and its result is saved on the
+  phone and shown under **Record**. 15m history now loads 21 days, for 14 sessions of opening volumes.
 - **Stocks:** intraday and swing signals across NIFTY 500 and your watchlist. Intraday: 20-day breakout / breakdown on 1.5x volume, new 52-week high / low, a 2% gap held vs VWAP, or a 15m MACD / RSI 60-40 cross (F&O stocks), with momentum of at least ±25; stop half the 20-day average range, target 2R. Swing: daily MACD or RSI 60 / 40 cross today, or a breakout on volume, on the right side of the 50 DMA; stop 1.5x the average range, target 2R.
 - **Search:** any NSE stock by symbol or name. The stock page has price, day and 52-week ranges, VWAP, volume vs the 20-day average, a 15m / 1h / 1D / 1W chart with SMA 20 / 50 / 200, MACD and RSI, levels (previous day high / low, 20-day high / low, moving averages), futures and OI for F&O stocks, and any signal. Tap ☆ to add it to the watchlist (saved on the phone); watchlist stocks are tracked every minute and alert you when they get a signal.
 - **Momentum:** NIFTY 50, NIFTY 500 or a sector: value, breadth, weekly rotation quadrant vs NIFTY 50, top gainers / losers, and every member ranked by the momentum score (same formula as the Mac app's Stock Momentum page) as a list or heatmap, with F&O signals marked.

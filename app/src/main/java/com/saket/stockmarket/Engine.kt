@@ -177,12 +177,14 @@ data class Snapshot(
     val updatedAt: Long = 0,
     val momRows: Map<String, MomRow> = emptyMap(), val stockSignals: List<StockSignal> = emptyList(),
     val members: Map<String, List<String>> = emptyMap(), val cashStatus: String = "",
+    val leaders: List<Leader> = emptyList(), val orb: List<OrbPick> = emptyList(), val orbRecord: List<OrbDay> = emptyList(),
 )
 
 sealed class Event {
     data class Ready(val t: Track) : Event()
     data class Exit(val t: Track) : Event()
     data class Signal(val s: StockSignal, val watch: Boolean) : Event()
+    data class Orb(val picks: List<OrbPick>) : Event()
 }
 
 const val SESSION_START = 9 * 3600 + 15 * 60
@@ -223,6 +225,10 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
     private val rnd = kotlin.random.Random(System.currentTimeMillis())
     private val demoSpec = HashMap<String, Demo.Spec>()
     val cash = Cash(dir, { if (demo) null else api }, ::err, demo, { settings.watchlist })
+    private val orb = OrbBook(dir)
+    @Volatile private var leaders: List<Leader> = emptyList()
+    @Volatile private var orbRecord: List<OrbDay> = emptyList()
+    private var smartAt = 0L
 
     /** Refresh prices now (pull to refresh). */
     fun refreshNow() { wake = true }
@@ -377,7 +383,7 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
         prevOiSource = "demo data"
         lastPoll = ZonedDateTime.now(IST).toLocalTime().withNano(0).toString(); polls = 1
         status = "live"
-        evaluate(); cashCompute(); publish()
+        evaluate(); cashCompute(); smartUpdate(); publish()
         Thread({ pollLoop() }, "poll").start()
     }
 
@@ -398,6 +404,7 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
                 poll()
                 evaluate()
                 runCatching { cashCompute() }.onFailure { err("Stock signals: ${it.message}") }
+                runCatching { smartUpdate() }.onFailure { err("Smart picks: ${it.message}") }
             } catch (e: Exception) {
                 err("Quotes: ${e.message}")
                 val m = (e.message ?: "").lowercase()
@@ -486,7 +493,7 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
                         if (d.size >= 21) { s.feat = Feat(d); s.daily = d }
                     }
                     if (!s.barsReady) {
-                        val hist = parseBars(a.candles("NSE", s.u.eqToken, "FIFTEEN_MINUTE", 7))
+                        val hist = parseBars(a.candles("NSE", s.u.eqToken, "FIFTEEN_MINUTE", 21))  // 14+ sessions for opening volumes
                         if (hist.isNotEmpty()) synchronized(lock) {
                             val live = s.bars.filter { it.t > hist.last().t }
                             s.bars = ArrayList(hist + live); s.barsReady = true
@@ -761,7 +768,43 @@ class Engine(private val ctx: Context, private val _state: MutableStateFlow<Snap
             picks.count { it.status == "Ready" }, stocks.values.count { it.barsReady }, stocks.size,
             idx.entries.mapNotNull { (k, v) -> names[k]?.let { it to v } }.toMap(), chgs.count { it > 0 }, chgs.count { it < 0 },
             quads.mapKeys { (k, _) -> Rotation.SECTORS.first { it.name == k }.label }, demo, System.currentTimeMillis(),
-            cash.rows, cash.signals, HashMap(cash.members), cash.histStatus)
+            cash.rows, cash.signals, HashMap(cash.members), cash.histStatus,
+            leaders, orb.picks.map { it.copy() }, orbRecord)
+    }
+
+    /** Smart Picks (Smart.kt): momentum leaders once a minute; the opening-range list at 09:30, then tracked. */
+    private fun smartUpdate() {
+        val now = System.currentTimeMillis() / 1000
+        if (now - smartAt >= 60) {
+            smartAt = now
+            leaders = SmartRules.leaders(HashMap(cash.daily), { cash.quotes[it]?.ltp }, stocks.keys)
+            orbRecord = orb.record()
+        }
+        val today = todayIst()
+        orb.forDay(today)
+        if (demo) {
+            orb.demo(stocks, rnd)
+            synchronized(lock) { orb.picks.forEach { p -> stocks[p.symbol]?.let { SmartRules.track(p, emptyList(), it.ltp, now) } } }
+            return
+        }
+        if (today.dayOfWeek.value > 5 || secOfDay(now) < SmartRules.FIRST + 900) return
+        val day = Ind.dayOf(now)
+        if (orb.picks.isEmpty()) {
+            val input = synchronized(lock) { stocks.mapValues { (_, s) -> s.bars.toList() to s.u.lot } }
+            val list = SmartRules.pick(input, day, now)
+            if (list.isNotEmpty()) { orb.set(list); onEvent(Event.Orb(list)) }
+        }
+        var changed = false
+        synchronized(lock) {
+            for (p in orb.picks) {
+                val s = stocks[p.symbol] ?: continue
+                val after = s.bars.filter { Ind.dayOf(it.t) == day && secOfDay(it.t) >= SmartRules.FIRST + 900 }
+                val before = p.status
+                SmartRules.track(p, after, s.ltp, now)
+                changed = changed || p.status != before || p.status == "open"
+            }
+        }
+        if (changed) orb.save()
     }
 
     companion object {

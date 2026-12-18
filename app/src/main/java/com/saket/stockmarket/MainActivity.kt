@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.CandlestickChart
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Search
@@ -42,7 +43,7 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Home", Icons.Filled.Home), FNO("F&O", Icons.Filled.CandlestickChart),
+    HOME("Home", Icons.Filled.Home), SMART("Smart", Icons.Filled.AutoAwesome), FNO("F&O", Icons.Filled.CandlestickChart),
     STOCKS("Stocks", Icons.AutoMirrored.Filled.TrendingUp), SEARCH("Search", Icons.Filled.Search),
     MOMENTUM("Momentum", Icons.Filled.Insights)
 }
@@ -110,7 +111,7 @@ private fun Tabs(snap: Snapshot, open: (Route) -> Unit) {
             NavigationBar {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(selected = tab == t, onClick = { tab = t }, icon = { Icon(t.icon, null) },
-                        label = { Text(t.label) })
+                        label = { Text(t.label, maxLines = 1, fontSize = 11.sp) })
                 }
             }
         },
@@ -120,6 +121,7 @@ private fun Tabs(snap: Snapshot, open: (Route) -> Unit) {
             UpdateBanner { open(Route.Settings) }
             when (tab) {
                 Tab.HOME -> HomeScreen(open)
+                Tab.SMART -> SmartScreen(open)
                 Tab.FNO -> FnoScreen(open)
                 Tab.STOCKS -> StocksScreen(open)
                 Tab.SEARCH -> SearchScreen(open)

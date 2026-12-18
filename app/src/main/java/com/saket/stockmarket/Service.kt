@@ -148,6 +148,14 @@ object Notify {
             val body = "@ %.2f · stop %.2f · target %.2f · momentum %+.0f".format(x.ltp, x.stop, x.target, x.score)
             return post(ctx, st, title, body, "${x.key}|stock".hashCode())
         }
+        if (e is Event.Orb) {
+            if (!st.notifyFno) return
+            val longs = e.picks.filter { it.side == "LONG" }.joinToString { it.symbol }
+            val shorts = e.picks.filter { it.side == "SHORT" }.joinToString { it.symbol }
+            return post(ctx, st, "Opening-range list: ${e.picks.size} F&O picks (experimental)",
+                listOfNotNull(longs.takeIf { it.isNotEmpty() }?.let { "▲ $it" },
+                    shorts.takeIf { it.isNotEmpty() && st.shorts }?.let { "▼ $it" }).joinToString("\n"), "orb".hashCode())
+        }
         val (title, body, id) = when (e) {
             is Event.Ready -> {
                 if (!st.notifyReady || (e.t.side == "SHORT" && !st.shorts)) return
@@ -162,7 +170,7 @@ object Notify {
                     "${if (e.t.side == "LONG") "Long" else "Short"} from %.2f · P&L %+.2f%%".format(e.t.entry, e.t.pnl),
                     "${e.t.symbol}|${e.t.side}|exit".hashCode())
             }
-            is Event.Signal -> return
+            is Event.Signal, is Event.Orb -> return
         }
         if (!st.notifyFno) return
         post(ctx, st, title, body, id)

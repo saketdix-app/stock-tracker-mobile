@@ -113,4 +113,39 @@ class LogicTest {
         assertEquals(false, Updater.newer("1.0.3", "1.0.3"))
         assertEquals(false, Updater.newer("1.0.2", "1.0.10"))
     }
+
+    // ---- Smart Picks
+    private fun dayBars(day: Long, firstVol: Long, o: Double, c: Double, n: Int = 4): List<Bar> {
+        val t0 = day * 86400 - 19800 + SmartRules.FIRST
+        return (0 until n).map { k -> if (k == 0) Bar(t0, o, maxOf(o, c) + 1, minOf(o, c) - 1, c, firstVol)
+            else Bar(t0 + 900L * k, c, c + 2, c - 2, c, 1000) }
+    }
+
+    @Test fun momentumSkipsLastMonth() {
+        val d = (0..300).map { Bar(it.toLong() * 86400, 0.0, it + 101.0, it + 99.0, it + 100.0, 1) }
+        // close 21 bars before the last (index 279 -> 379) vs 252 bars before (index 48 -> 148)
+        assertEquals((379.0 / 148.0 - 1) * 100, SmartRules.momentum(d)!!, 1e-9)
+        assertEquals(null, SmartRules.momentum(d.take(252)))
+    }
+
+    @Test fun orbPicksByOpeningVolumeAndTracksStop() {
+        val today = 20_000L
+        val stocks = (1..8).associate { k ->
+            val hist = (1..14).flatMap { d -> dayBars(today - 15 + d, 1000, 100.0, 100.5, 2) }
+            val todays = dayBars(today, 1000L * k, 100.0, if (k % 2 == 0) 101.0 else 99.0)
+            "S$k" to ((hist + todays) to 10)
+        }
+        val now = today * 86400 - 19800 + SmartRules.FIRST + 1000
+        val picks = SmartRules.pick(stocks, today, now)
+        assertEquals(listOf("S8", "S7", "S6", "S5", "S4", "S3", "S2", "S1"), picks.map { it.symbol })
+        val s8 = picks[0]
+        assertEquals("LONG", s8.side); assertEquals(8.0, s8.rvol, 1e-9); assertEquals(101.0, s8.entry, 1e-9); assertEquals(99.0, s8.stop, 1e-9)
+        assertEquals("SHORT", picks[1].side)
+        // price falls through the stop: stopped at the stop price
+        val bar = Bar(now, 101.0, 101.5, 98.5, 98.8, 10)
+        assertEquals(true, SmartRules.track(s8, listOf(bar), 98.8, now))
+        assertEquals("stopped", s8.status); assertEquals((99.0 / 101.0 - 1) * 100, s8.pnl, 1e-9)
+        // fewer than 5 candidates: no list yet
+        assertEquals(0, SmartRules.pick(stocks.entries.take(4).associate { it.toPair() }, today, now).size)
+    }
 }
